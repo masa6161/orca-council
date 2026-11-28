@@ -34,7 +34,7 @@ https://github.com/VukanCekic/orca-council
 
 | Orca says | Why Council needs it |
 |---|---|
-| Runs its own code in a separate Node.js process … with your user account's access | The worker reads each council's files to draw the tab |
+| Runs its own code in a separate Node.js process … with your user account's access | The worker reads council files and asks the local CLIs for their model catalogs |
 | Read the name, branch, and terminal list of your focused workspace … | To pre-select the workspace you are in |
 | Type and run commands in your terminals, local and SSH | To open one **Council** terminal running the council when you press Ask. Your question goes into a brief file, never into the command line. Council never types into your other terminals |
 | Open your workspaces and their files in Orca, and run its built-in commands | To reopen a past council's tab when you click it in the list |
@@ -76,7 +76,9 @@ node runner/council.mjs <decision|deliverable|facts> ("question" | --brief brief
 
 ### Model configuration
 
-In the Council sidebar, open **Model settings**, edit the model IDs and reasoning efforts, then select **Save models**. Leave a field blank to fall back to its default or, for the chair, to the Claude member. The panel saves to `%APPDATA%\orca-council\models.json` on Windows or `~/.council/models.json` on macOS and Linux. You can also edit that file directly. The panel and CLI both use it. For example, keep Opus as the Claude member and use Sonnet as the chair.
+In the Council sidebar, open **Model settings**, select a model and reasoning effort for each role, then select **Save models**. The dropdowns refresh from the local CLIs each time you open these settings. The Claude member and chair share the Claude Code catalog. Codex CLI can return a cached catalog. If a catalog is unavailable, you can keep the saved selection or restore the default. **Follow Claude participant** makes the chair inherit that member's model.
+
+The panel and CLI use `%APPDATA%\orca-council\models.json` on Windows or `~/.council/models.json` on macOS and Linux. You can also edit that file directly. For example, keep Opus as the Claude member and use Sonnet as the chair.
 
 ```json
 {

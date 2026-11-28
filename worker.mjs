@@ -1,13 +1,15 @@
 // Council worker (trusted-worker `main`).
 // The Council tab (editor/) and the Ask panel (panel/) call it with plugin.request; it answers from files and from
-// Orca's host API. It starts no process itself: a council runs in a "Council" terminal that Orca opens on request.
+// Orca's host API. It queries CLI model catalogs; Orca opens a "Council" terminal for each actual run.
 //   council.view / council.answer   READ-ONLY: one council's status, streams, answers, verdict (lib/council-view.mjs)
 //   council.workspaces / ask / history / open   the Ask panel (lib/ask.mjs)
+//   council.models / council.models.save   model catalogs and preferences
 import os from 'node:os'
 import path from 'node:path'
 import { readCouncilView, readCouncilAnswer, parseViewDoc } from './lib/council-view.mjs'
 import { listWorkspaces, ask, history, openCouncil } from './lib/ask.mjs'
-import { EFFORT_LEVELS, MEMBER_ENGINES, resolveEngine, findNode, engineModels, readModelConfig, saveModelConfig } from './runner/engines.mjs'
+import { DEFAULT_MODELS, EFFORT_LEVELS, MEMBER_ENGINES, resolveEngine, findNode, engineModels, readModelConfig, saveModelConfig } from './runner/engines.mjs'
+import { listEngineModels } from './runner/model-catalog.mjs'
 
 // The folder that holds the councils folder. Only used when a .view file names a council folder that has moved:
 // the worker then looks for the same folder name under <root>/councils. Councils normally live in the workspace's
@@ -28,13 +30,20 @@ function viewRef(input) {
 }
 
 export default function activate(orca, { env = process.env } = {}) {
+  function modelSettings(config) {
+    const effective = engineModels(env, config)
+    const withoutOverrides = engineModels({}, config)
+    const overridden = [...MEMBER_ENGINES, 'chair'].filter(role => effective[role] !== withoutOverrides[role])
+    return { config, effective, overridden, defaults: DEFAULT_MODELS, effortLevels: EFFORT_LEVELS }
+  }
   orca.panels.handle('council.models', async () => {
     const config = readModelConfig(env)
-    return { config, effective: engineModels(env, config), effortLevels: EFFORT_LEVELS }
+    const entries = await Promise.all(MEMBER_ENGINES.map(async engine => [engine, await listEngineModels(engine, env)]))
+    return { ...modelSettings(config), catalog: Object.fromEntries(entries) }
   })
   orca.panels.handle('council.models.save', async ({ config } = {}) => {
     saveModelConfig(config, env)
-    return { config, effective: engineModels(env, config), effortLevels: EFFORT_LEVELS }
+    return modelSettings(config)
   })
   orca.panels.handle('council.view', async (input) => {
     const ref = viewRef(input)

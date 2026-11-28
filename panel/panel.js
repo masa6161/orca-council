@@ -33,6 +33,7 @@
   var modelKeys = ['claude', 'codex', 'agy', 'chair']
   var modelNames = { claude: 'Claude', codex: 'Codex', agy: 'Antigravity', chair: 'Chair' }
   var modelBusy = false
+  var modelCatalog
   function modelStatus(text, cls) {
     var status = $('models-status')
     status.textContent = text
@@ -41,8 +42,18 @@
   function renderModels(r) {
     modelKeys.forEach(function (key) {
       var field = $('model-' + key)
-      field.value = r.config[key] || ''
-      field.placeholder = r.effective[key] || ''
+      var saved = r.config[key] || ''
+      var catalog = modelCatalog[key === 'chair' ? 'claude' : key]
+      var defaultModel = key === 'chair' ? 'Follow Claude participant' : 'Default (' + r.defaults[key] + ')'
+      field.innerHTML = '<option value="">' + esc(defaultModel) + '</option>' +
+        catalog.models.map(function (model) {
+          return '<option value="' + esc(model.id) + '">' + esc(model.label) + '</option>'
+        }).join('')
+      if (saved && !catalog.models.some(function (model) { return model.id === saved })) {
+        field.insertAdjacentHTML('beforeend', '<option disabled value="' + esc(saved) + '">' +
+          esc(saved) + (catalog.error ? ' (saved)' : ' (saved, outside CLI list)') + '</option>')
+      }
+      field.value = saved
       var effort = $('effort-' + key)
       var defaultEffort = key === 'agy' ? 'Model default' : 'Default (high)'
       effort.innerHTML = '<option value="">' + defaultEffort + '</option>' +
@@ -51,11 +62,14 @@
         }).join('')
       effort.value = (r.config.effort || {})[key] || ''
     })
-    var overrides = modelKeys.filter(function (key) {
-      return r.config[key] && r.config[key] !== r.effective[key]
-    }).map(function (key) { return modelNames[key] + ' uses ' + r.effective[key] })
+    var overrides = r.overridden.map(function (key) { return modelNames[key] + ' uses ' + r.effective[key] })
     $('model-overrides').textContent = overrides.join(' · ')
     $('model-overrides').hidden = !overrides.length
+    var errors = Object.keys(modelCatalog).filter(function (key) {
+      return modelCatalog[key].error
+    }).map(function (key) { return modelNames[key] + ' — ' + modelCatalog[key].error })
+    $('model-catalog-errors').textContent = errors.join(' · ')
+    $('model-catalog-errors').hidden = !errors.length
     $('model-fields').disabled = false
   }
   $('models').addEventListener('toggle', function () {
@@ -64,6 +78,7 @@
     $('model-fields').disabled = true
     modelStatus('Loading…')
     request('council.models').then(function (r) {
+      modelCatalog = r.catalog
       renderModels(r)
       modelStatus('')
     }, function (e) { modelStatus(errText(e), 's-risk') }).then(function () { modelBusy = false })

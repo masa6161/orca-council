@@ -154,7 +154,7 @@ export function resolveEngine(engine, env = process.env) {
 // ---------------------------------------------------------------- the exact command lines
 // Env vars a Claude Code host session sets for its own children. A nested `claude -p` must not think it is that
 // session. Absent in a plain terminal or an Orca pane, so removing them is a no-op there.
-const CLAUDE_HOST_ENV = ['CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
+export const CLAUDE_HOST_ENV = ['CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SESSION_ID',
   'CLAUDE_CODE_HOST_SESSION_ID', 'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_PID',
   'CLAUDE_CODE_TERMINAL_MCP_TOOLS', 'CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH', 'CLAUDE_AGENT_SDK_VERSION',
   'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_CODE_DESKTOP_WORKFLOW_LIMIT_WAIT']
@@ -183,7 +183,7 @@ export function memberSpec(o) {
   const models = o.models || engineModels()
   const base = { name: engine, logDir, answerFile, timeoutSec, outFile: path.join(logDir, `${engine}.out.txt`), errFile: path.join(logDir, `${engine}.err.txt`) }
   if (engine === 'claude') {
-    const r = dryRun ? fake('claude') : (() => { const e = resolveEngine('claude', o.env); return { exe: e.exe, args: [...claudeReadOnly(models.claude, models.effort.claude), ...CLAUDE_STREAM] } })()
+    const r = dryRun ? fake('claude') : (() => { const e = resolveEngine('claude', o.env); return { exe: e.exe, args: [...e.prefix, ...claudeReadOnly(models.claude, models.effort.claude), ...CLAUDE_STREAM] } })()
     return { ...base, ...r, stdin: prompt, cwd: projectDir, removeEnv: CLAUDE_HOST_ENV, kind: 'claudestream' }
   }
   if (engine === 'codex') {
@@ -208,8 +208,10 @@ export function memberSpec(o) {
     fs.mkdirSync(ws, { recursive: true })
     const printSec = Math.max(30, Math.floor(timeoutSec - 20))
     const effortArgs = models.effort.agy ? ['--effort', models.effort.agy] : []
-    const r = dryRun ? fake('agy', ['--prompt', prompt])
-      : { exe: resolveEngine('agy', o.env).exe, args: ['-p', AGY_NOTE + prompt, '--mode', 'plan', '--sandbox', '--model', models.agy, ...effortArgs, '--output-format', 'stream-json', '--print-timeout', `${printSec}s`] }
+    const r = dryRun ? fake('agy', ['--prompt', prompt]) : (() => {
+      const e = resolveEngine('agy', o.env)
+      return { exe: e.exe, args: [...e.prefix, '-p', AGY_NOTE + prompt, '--mode', 'plan', '--sandbox', '--model', models.agy, ...effortArgs, '--output-format', 'stream-json', '--print-timeout', `${printSec}s`] }
+    })()
     return { ...base, ...r, stdin: '', cwd: ws, kind: 'agystream' }
   }
   throw new Error(`unknown engine ${engine}`)
@@ -219,11 +221,11 @@ export function memberSpec(o) {
 export function chairSpec(o) {
   const { prompt, emptyDir, logDir, answerFile, timeoutSec, dryRun } = o
   const models = o.models || engineModels()
-  const r = dryRun ? fake('chair') : {
-    exe: resolveEngine('claude', o.env).exe,
-    args: ['-p', '--model', models.chair, '--effort', models.effort.chair, '--tools', '', '--system-prompt', CHAIR_SYSTEM_PROMPT,
-      '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--restricted', '--strict-mcp-config', '--no-session-persistence', ...CLAUDE_STREAM]
-  }
+  const r = dryRun ? fake('chair') : (() => {
+    const e = resolveEngine('claude', o.env)
+    return { exe: e.exe, args: [...e.prefix, '-p', '--model', models.chair, '--effort', models.effort.chair, '--tools', '', '--system-prompt', CHAIR_SYSTEM_PROMPT,
+      '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--restricted', '--strict-mcp-config', '--no-session-persistence', ...CLAUDE_STREAM] }
+  })()
   return { name: 'chair', ...r, stdin: prompt, cwd: emptyDir, logDir, answerFile, timeoutSec, removeEnv: CLAUDE_HOST_ENV, kind: 'claudestream',
     outFile: path.join(logDir, 'chair.out.txt'), errFile: path.join(logDir, 'chair.err.txt') }
 }

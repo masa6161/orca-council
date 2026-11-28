@@ -71,19 +71,27 @@ test('the tab view and full-answer requests never touch the host API or storage'
 
 test('panel saves model preferences for the runner and can restore the chair fallback', async (t) => {
   const { dir } = fixture(t)
-  const env = { APPDATA: dir, HOME: dir, COUNCIL_CODEX_MODEL: 'codex-env' }
+  const env = { APPDATA: dir, HOME: dir, PATH: dir, COUNCIL_CODEX_MODEL: 'codex-env' }
   const handlers = new Map()
   activate({ panels: { handle: (name, fn) => handlers.set(name, fn) } }, { env })
   const load = handlers.get('council.models')
   const save = handlers.get('council.models.save')
 
-  assert.deepEqual((await load()).config, {})
+  const initial = await load()
+  assert.deepEqual(initial.config, {})
+  assert.deepEqual(initial.overridden, ['codex'])
+  for (const engine of ['claude', 'codex', 'agy']) {
+    assert.deepEqual(initial.catalog[engine].models, [])
+    assert.match(initial.catalog[engine].error, /unavailable/)
+  }
   const config = {
     claude: 'member-model', chair: 'chair-model', codex: 'codex-file',
     effort: { chair: 'xhigh' }
   }
   const saved = await save({ config })
-  assert.deepEqual(await load(), saved)
+  const { catalog, ...settings } = await load()
+  assert.deepEqual(catalog, initial.catalog)
+  assert.deepEqual(settings, saved)
   assert.equal(saved.effective.codex, 'codex-env')
   assert.equal(engineModels(env).chair, 'chair-model')
   assert.equal(engineModels(env).effort.chair, 'xhigh')
